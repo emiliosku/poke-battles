@@ -231,6 +231,7 @@ jobs:
   deploy:
     needs: [api, web, showdown, showdown-client]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    permissions: { contents: read, actions: read }
     uses: emiliosku/oci-infra/.github/workflows/deploy.yml@main
     with:
       app: poke-battles
@@ -239,4 +240,7 @@ jobs:
         poke-battles-web=${{ needs.web.outputs.digest }}
         poke-battles-showdown=${{ needs.showdown.outputs.digest }}
         poke-battles-showdown-client=${{ needs.showdown-client.outputs.digest }}
-    secrets: inherit
+    secrets:
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+      SSH_KEY: ${{ secrets.SSH_KEY }}
