@@ -28,7 +28,7 @@ except ImportError:  # pragma: no cover - runtime dep
 try:
     from stable_baselines3.common.callbacks import BaseCallback
 except ImportError:  # pragma: no cover - training deps optional at type-check
-    BaseCallback = object  # type: ignore[assignment, misc]
+    BaseCallback = object  # type: ignore[assignment, misc, unused-ignore]
 
 logger = logging.getLogger(__name__)
 
@@ -75,7 +75,7 @@ def make_env(config: TrainConfig, env_id: int = 0) -> PokemonBattleEnv:
     )
 
 
-class SelfPlayCallback(BaseCallback):
+class SelfPlayCallback(BaseCallback):  # type: ignore[misc]  # SB3 is untyped (Any)
     """Publish a frozen snapshot of the current policy as the self-play opponent.
 
     Every ``update_freq`` training steps we save the current model to a fixed

@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from pokerl.env import PokemonBattleEnv, _LoadedPolicyOpponent
 
 
@@ -28,6 +30,7 @@ def _build_minimal_env() -> PokemonBattleEnv:
 
 
 def test_make_opponent_loads_policy_from_path(tmp_path) -> None:
+    pytest.importorskip("sb3_contrib")  # needs the `train` extra
     env = _build_minimal_env()
     dummy_model = MagicMock()
     model_file = tmp_path / "fake_opponent.zip"

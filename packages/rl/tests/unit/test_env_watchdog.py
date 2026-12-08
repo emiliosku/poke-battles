@@ -25,6 +25,7 @@ def _build_minimal_env() -> PokemonBattleEnv:
     env._last_obs_time = time.monotonic()
     env._battle_over = threading.Event()
     env._watchdog_stop = threading.Event()
+
     # A dummy thread that stays alive for the duration of the test so the
     # watchdog treats the battle as in-progress (not already finished).
     def _hang() -> None:
