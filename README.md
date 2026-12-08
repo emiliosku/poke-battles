@@ -116,6 +116,8 @@ You have two paths: **Docker Compose** (recommended if you have Docker) or **sys
 
 ### Option A: Docker Compose (easiest)
 
+> **Production** runs as the `poke-battles` app of [`emiliosku/oci-infra`](https://github.com/emiliosku/oci-infra) at https://battles.143-47-38-215.sslip.io/poke-battles/ and is deployed from CI by image digest. The files below are for running your own instance.
+
 The compose file in `deploy/docker-compose.yml` brings up four containers:
 
 ```bash
