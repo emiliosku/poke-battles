@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    # closed: remove the PR's reports from the build hub (only hub-cleanup runs).
+    types: [opened, synchronize, reopened, closed]
 
 env:
   REGISTRY: ghcr.io
@@ -13,6 +15,7 @@ env:
 jobs:
   validate:
     name: Lint, typecheck, test
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -244,3 +247,17 @@ jobs:
       SSH_HOST: ${{ secrets.SSH_HOST }}
       SSH_USER: ${{ secrets.SSH_USER }}
       SSH_KEY: ${{ secrets.SSH_KEY }}
+
+  # Test results and coverage to the build hub (emiliosku/oci-infra
+  # hub-publish.yml); the hub files them under main or this PR.
+  hub:
+    needs: [validate]
+    permissions: { contents: read, id-token: write, actions: read }
+    uses: emiliosku/oci-infra/.github/workflows/hub-publish.yml@main
+    with:
+      reports-artifacts: poke-battles-test-results poke-battles-coverage-html
+
+  hub-cleanup:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed'
+    permissions: { id-token: write }
+    uses: emiliosku/oci-infra/.github/workflows/hub-pr-closed.yml@main
