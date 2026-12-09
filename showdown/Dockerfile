@@ -6,7 +6,7 @@
 # hits when the host has no QEMU binfmt_misc registered (the
 # previous ``linux/amd64`` build assumed QEMU user-mode emulation
 # was available, which it isn't on the OCI ARM box).
-FROM --platform=linux/amd64 node:20-alpine AS builder
+FROM --platform=linux/amd64 node:24-alpine AS builder
 
 ARG SHOWDOWN_REF=master
 
@@ -17,7 +17,7 @@ RUN apk add --no-cache git python3 make g++ \
     && npm ci --no-audit --no-fund \
     && node build
 
-FROM --platform=linux/arm64 node:20-alpine
+FROM --platform=linux/arm64 node:24-alpine
 
 RUN apk add --no-cache curl \
     && addgroup -S showdown \

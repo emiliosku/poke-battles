@@ -1,4 +1,4 @@
-FROM --platform=$BUILDPLATFORM node:20-alpine AS builder
+FROM --platform=$BUILDPLATFORM node:24-alpine AS builder
 
 ARG CLIENT_REF=master
 
@@ -9,7 +9,7 @@ RUN apk add --no-cache git python3 make g++ \
     && npm ci --no-audit --no-fund \
     && node build
 
-FROM node:20-alpine
+FROM node:24-alpine
 
 WORKDIR /opt/client
 COPY --from=builder --chown=node:node /build /opt/client
