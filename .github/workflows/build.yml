@@ -228,19 +228,84 @@ jobs:
   # restricted ci-deploy key (see emiliosku/oci-infra README). Pinning by
   # digest replaces the old :latest re-tag + live-bundle check: the server
   # runs what was built, and `infra deploy` rolls back if it is unhealthy.
+  # Inline copy of emiliosku/oci-infra/.github/workflows/deploy.yml: this repo
+  # is public and GitHub only lets private repos call a private repo's
+  # reusable workflows. Keep in sync with that file.
   deploy:
     needs: [api, web, showdown, showdown-client]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    permissions: { contents: read, actions: read }
-    uses: emiliosku/oci-infra/.github/workflows/deploy.yml@main
-    with:
-      app: poke-battles
-      images: >-
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: oci-deploy-poke-battles
+      cancel-in-progress: false
+    env:
+      APP: poke-battles
+      IMAGES: >-
         poke-battles-api=${{ needs.api.outputs.digest }}
         poke-battles-web=${{ needs.web.outputs.digest }}
         poke-battles-showdown=${{ needs.showdown.outputs.digest }}
         poke-battles-showdown-client=${{ needs.showdown-client.outputs.digest }}
-    secrets:
-      SSH_HOST: ${{ secrets.SSH_HOST }}
-      SSH_USER: ${{ secrets.SSH_USER }}
-      SSH_KEY: ${{ secrets.SSH_KEY }}
+      HOST_KEYS: |
+        ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGwlAO4SPin2gdt6AQEBFCAgxonEGMRxjV4lTx4Xiiq4
+        ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBPf6V29hGZo9mUclyYCvQSU2JY0wue2RJNR8VNkOrY7qaBUc5ZlWVMTTrQiLYk7m3ihQ8jh2V8bYzOoBh2GMv5I=
+
+    steps:
+      - name: Skip if a newer run of this workflow supersedes this one
+        id: newer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_NUMBER: ${{ github.run_number }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          # An older commit whose build finished late must not overwrite a newer
+          # deploy. Skip only if a newer run on this branch already deployed
+          # successfully. A newer run that is still building doesn't count: it
+          # may fail, and if it succeeds it deploys after us (same concurrency
+          # group). The caller's job must be named/id'd "deploy".
+          wf=$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq .workflow_id)
+          newer_ids=$(gh api "repos/$REPO/actions/workflows/$wf/runs?branch=$BRANCH&event=push&per_page=20" \
+            --jq ".workflow_runs[] | select(.run_number > $RUN_NUMBER) | .id")
+          for id in $newer_ids; do
+            ok=$(gh api "repos/$REPO/actions/runs/$id/jobs?per_page=100" \
+              --jq '[.jobs[] | select(.name | startswith("deploy")) | select(.conclusion == "success")] | length')
+            if (( ok > 0 )); then
+              echo "::notice::Skipping deploy: newer run $id on $BRANCH already deployed."
+              echo "skip=true" >>"$GITHUB_OUTPUT"
+              break
+            fi
+          done
+
+      - name: Deploy by digest over the restricted SSH key
+        if: steps.newer.outputs.skip != 'true'
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          APP: ${{ env.APP }}
+          IMAGES: ${{ env.IMAGES }}
+        run: |
+          set -euo pipefail
+          [[ $APP =~ ^[a-z][a-z0-9-]*$ ]] || { echo "::error::bad app name"; exit 1; }
+          for pair in $IMAGES; do
+            [[ $pair =~ ^[a-z0-9-]+=sha256:[0-9a-f]{64}$ ]] || { echo "::error::bad image pair '$pair' (missing digest?)"; exit 1; }
+          done
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          while read -r key; do [[ -n $key ]] && echo "$SSH_HOST $key"; done <<<"$HOST_KEYS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 \
+            "$SSH_USER@$SSH_HOST" "deploy $APP $IMAGES"
+
+      - name: Show host status
+        if: always() && steps.newer.outputs.skip != 'true'
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+        run: ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" status || true
