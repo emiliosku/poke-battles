@@ -42,11 +42,18 @@ WORKDIR /app
 
 COPY pyproject.toml uv.lock models.yaml ./
 COPY packages ./packages
+# uv needs every workspace member's metadata to read the lockfile.
+COPY pokecli/pyproject.toml ./pokecli/pyproject.toml
 
 COPY --from=showdown-data /showdown-data /app/packages/engine/server/dist/data
 
+# Install the versions from uv.lock (what CI tests), not the newest ones
+# allowed by pyproject.toml. Without this, SQLAlchemy 2.1 got installed and
+# switched postgresql:// to the psycopg 3 driver, which isn't installed.
 RUN pip install uv && \
-    uv pip install --system \
+    uv export --frozen --no-hashes --all-packages --all-extras \
+        --no-emit-workspace -o /tmp/constraints.txt && \
+    uv pip install --system -c /tmp/constraints.txt \
         -e ./packages/core \
         -e ./packages/engine \
         -e ./packages/llm \
